@@ -1,5 +1,5 @@
 use anyhow::{bail, Context, Result};
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use jiff::{fmt::temporal::DateTimePrinter, tz::TimeZone, Span, Timestamp};
 mod db;
 
 use db::{connect_store, NotificationStore};
@@ -48,7 +48,7 @@ async fn main() -> Result<()> {
     cfg.database_url
   );
 
-  let mut since_cursor: Option<DateTime<Utc>> = None;
+  let mut since_cursor: Option<Timestamp> = None;
 
   loop {
     tokio::select! {
@@ -60,7 +60,7 @@ async fn main() -> Result<()> {
         match result {
           Ok(latest_seen) => {
             if let Some(ts) = latest_seen {
-              since_cursor = Some(ts - ChronoDuration::seconds(1));
+              since_cursor = Some(ts - Span::new().seconds(1));
             }
           }
           Err(err) => {
@@ -114,8 +114,8 @@ async fn poll_once(
   http: &Client,
   octocrab: &Octocrab,
   store: &dyn NotificationStore,
-  since: Option<DateTime<Utc>>,
-) -> Result<Option<DateTime<Utc>>> {
+  since: Option<Timestamp>,
+) -> Result<Option<Timestamp>> {
   let mut notifications = fetch_notifications(octocrab, since)
     .await
     .context("fetch notifications from github")?;
@@ -139,7 +139,7 @@ async fn poll_once(
     let dedupe_key = format!(
       "{}:{}",
       notification_id,
-      notification.updated_at.timestamp()
+      notification.updated_at.as_second()
     );
 
     if !notification.unread {
@@ -175,7 +175,7 @@ async fn poll_once(
 
 async fn fetch_notifications(
   octocrab: &Octocrab,
-  since: Option<DateTime<Utc>>,
+  since: Option<Timestamp>,
 ) -> Result<Vec<GitHubNotification>> {
   let mut all = Vec::new();
   let mut page = 1u8;
@@ -330,7 +330,15 @@ fn format_message(n: &GitHubNotification, info: Option<&SubjectInfo>) -> String 
     .full_name
     .as_deref()
     .unwrap_or("unknown/unknown");
-  let updated_at_shanghai = n.updated_at.with_timezone(&chrono_tz::Asia::Shanghai);
+  let tz = TimeZone::get("Asia/Shanghai").expect("Asia/Shanghai in tz database");
+  let mut updated_at_shanghai = String::new();
+  DateTimePrinter::new()
+    .print_timestamp_with_offset(
+      &n.updated_at,
+      tz.to_offset(n.updated_at),
+      &mut updated_at_shanghai,
+    )
+    .expect("printing to a String never fails");
   let status = format_subject_status(&n.subject.r#type, info);
 
   let mut output = Vec::new();
@@ -342,10 +350,7 @@ fn format_message(n: &GitHubNotification, info: Option<&SubjectInfo>) -> String 
     "Title: <code>{}</code>",
     html_escape::encode_safe(&n.subject.title)
   ));
-  output.push(format!(
-    "Updated: <code>{}</code>",
-    updated_at_shanghai.to_rfc3339()
-  ));
+  output.push(format!("Updated: <code>{updated_at_shanghai}</code>"));
   if let Some(url) = info.map(|i| i.html_url.as_str()) {
     output.push(url.to_string());
   }
