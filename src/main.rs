@@ -1,5 +1,5 @@
 use anyhow::{bail, Context, Result};
-use jiff::{fmt::temporal::DateTimePrinter, tz::TimeZone, Span, Timestamp};
+use jiff::{fmt::temporal::DateTimePrinter, tz::TimeZone, SignedDuration, Timestamp};
 mod db;
 
 use db::{connect_store, NotificationStore};
@@ -60,7 +60,7 @@ async fn main() -> Result<()> {
         match result {
           Ok(latest_seen) => {
             if let Some(ts) = latest_seen {
-              since_cursor = Some(ts - Span::new().seconds(1));
+              since_cursor = Some(ts - SignedDuration::from_secs(1));
             }
           }
           Err(err) => {
