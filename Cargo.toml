@@ -9,7 +9,7 @@ async-trait = "0.1.95"
 html-escape = "0.3.1"
 jiff = "1.1.1"
 octocrab = "0.55.7"
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+reqwest = { version = "0.13.6", default-features = false, features = ["json", "rustls"] }
 rustls = { version = "0.23.49", features = ["aws_lc_rs"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
